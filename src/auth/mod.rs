@@ -24,5 +24,17 @@ pub async fn sync_actor(pool: &PgPool, claims: &Claims) -> AppResult<()> {
     .await
     .map_err(|e| AppError::Internal(e.to_string()))?;
 
+    sqlx::query!(
+        r#"
+        INSERT INTO winery (id)
+        VALUES ($1)
+        ON CONFLICT (id) DO NOTHING
+        "#,
+        claims.sub
+    )
+    .execute(pool)
+    .await
+    .map_err(|e| AppError::Internal(e.to_string()))?;
+
     Ok(())
 }
