@@ -1,13 +1,13 @@
-use crate::{AppError, AppResult, auth::Claims, models::Transaction};
+use crate::{AppError, AppResult, auth::Claims, models::{Transaction, WineQuantity}};
 use axum::{
     Router,
     extract::{Json, State},
     routing::post,
+    routing::get
 };
 use serde::Deserialize;
 use sqlx::PgPool;
 
-// Define the input for our production endpoint
 #[derive(Deserialize)]
 pub struct ProduceWineRequest {
     pub name: String,
@@ -17,25 +17,57 @@ pub struct ProduceWineRequest {
 }
 
 pub fn wine_routes() -> Router<PgPool> {
-    Router::new().route("/produce", post(produce_wine))
+    Router::new()
+    .route("/produce", post(produce_wine))
+    .route("/inventory", get(get_inventory))
 }
 
-async fn produce_wine(
+async fn get_inventory(
     State(pool): State<PgPool>,
-    claims: Claims, // Extracted from JWT
-    Json(payload): Json<ProduceWineRequest>,
-) -> AppResult<Json<Transaction>> {
-    // 1. Ensure the user exists in the actor table
+    claims: Claims
+) -> AppResult<Json<Vec<WineQuantity>>>{
     crate::auth::sync_actor(&pool, &claims).await?;
-
-    // 2. Run everything in a DB Transaction for safety
     let mut tx = pool
         .begin()
         .await
         .map_err(|e| AppError::Internal(e.to_string()))?;
 
-    // 3. Insert or get the wine record
-    // Note: We assume the user (claims.sub) is a winery for this request
+    // Hard coded UUID for now since I forgot to run the creation before testing :)
+    let wines = sqlx::query_as!(
+        WineQuantity,
+        r#"
+            SELECT v.name variety, w.name name, w.vintage vintage, p.display_name producer, total quantity FROM inventory_view inv 
+            INNER JOIN wine w on inv.wine_id = w.id
+            INNER JOIN variety v on w.variety_id = v.id
+            INNER JOIN actor p on w.producer = p.id
+            WHERE actor_id = $1;
+        "#,
+        claims.sub
+    )
+    .fetch_all(&mut *tx)
+    .await
+    .map_err(|e| AppError::Internal(e.to_string()))?;
+
+    tx.commit()
+    .await
+    .map_err(|e| AppError::Internal(e.to_string()))?;
+
+    Ok(Json(wines))
+}
+
+async fn produce_wine(
+    State(pool): State<PgPool>,
+    claims: Claims,
+    Json(payload): Json<ProduceWineRequest>,
+) -> AppResult<Json<Transaction>> {
+
+    crate::auth::sync_actor(&pool, &claims).await?;
+
+    let mut tx = pool
+        .begin()
+        .await
+        .map_err(|e| AppError::Internal(e.to_string()))?;
+
     let wine_id = sqlx::query!(
         r#"
         INSERT INTO wine (producer, variety_id, name, vintage)

@@ -26,6 +26,15 @@ pub struct Wine {
 }
 
 #[derive(Debug, Serialize, Deserialize, FromRow)]
+pub struct WineQuantity {
+    pub variety: String,
+    pub name: String,
+    pub vintage: i32,
+    pub producer: String,
+    pub quantity: Option<i64>
+}
+
+#[derive(Debug, Serialize, Deserialize, FromRow)]
 pub struct Transaction {
     pub id: Uuid,
     pub actor_from: Option<Uuid>,

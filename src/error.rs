@@ -1,6 +1,5 @@
 use axum::{
-    http::StatusCode,
-    response::{IntoResponse, Response},
+    response::{IntoResponse},
 };
 use std::fmt;
 
